@@ -1,0 +1,95 @@
+# UniDrop — Root .gitignore
+
+# Environment & Secrets (Never commit secrets!)
+.env
+.env.*
+!.env.example
+*.local
+
+# Node.js & Frontend
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+*.tsbuildinfo
+.npm
+.eslintcache
+
+# Python & Backend
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# IDE & OS Files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs & Temporary Files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+backend/data/mock_notifications.log
+
+# Vite & Bundle artifacts
+frontend/dist/
+frontend/node_modules/
+
+# Private local artifacts
+*.dump
+*.backup
+*.bak
+*.sql.gz
+*.sql.bak
+*.dump.gz
+*.pgdump
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.cer
+.pgpass
+.pgpass.conf
+.netrc
+credentials.json
+service-account*.json
+*.tmp
+*.swp
+*.orig
+.dist/
+tmp/
+backups/
+private/
+verification-artifacts/
+**/private-verification/
+backend/verification/
+supabase/verification/
+docs/DEPLOYMENT_AND_SETUP.md
+docs/FINAL_PROJECT_STATUS.md
+docs/PROJECT_PLAN_MASTER.md
+docs/PHASE_5_SCHEDULING.md
+docs/PHASE_5G_BROWSER_VERIFICATION.md
+docs/PHASE_8_FINAL_VERIFICATION.md

@@ -1,0 +1,17 @@
+[Unit]
+Description=UniDrop FastAPI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=unidrop
+Group=unidrop
+WorkingDirectory=/opt/unidrop/backend
+EnvironmentFile=/etc/unidrop/backend.env
+ExecStart=/opt/unidrop/backend/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

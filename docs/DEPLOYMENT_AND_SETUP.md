@@ -19,4 +19,4 @@ These migrations are already applied to the original and isolated testing databa
 - Confirm scanner extraction preview using a synthetic document. Save/import, payment-state changes, pickup redemption and hostel handover require separate approval and a scoped cleanup plan if tested on production.
 - Confirm notification dispatch workers remain disabled and external payments and messaging are unused.
 
-Original-database migration and post-migration database checks passed. The final post-migration backup passed archive readability and independent checksum checks. Original application acceptance, hosted deployment and public release remain open.
+Original-database migration and post-migration database checks passed. The final post-migration backup passed archive readability and independent checksum checks. The operator confirmed 23/23 original application smoke checks passed. Hosted deployment and public release remain open.

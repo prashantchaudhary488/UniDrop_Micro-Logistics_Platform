@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import authService from '../services/authService';
+import { loginError } from '../services/authFeedback';
 
 const AuthContext = createContext(null);
 
@@ -76,7 +77,7 @@ export const AuthProvider = ({ children }) => {
       return { success: true, user: data.user };
     } catch (err) {
       if (!current()) return { success: false, error: 'The session changed. Please sign in again.' };
-      const msg = err.response?.data?.error?.message || err.message || 'Login failed';
+      const msg = loginError(err);
       return { success: false, error: msg };
     } finally {
       if (current()) setIsLoading(false);
@@ -96,7 +97,7 @@ export const AuthProvider = ({ children }) => {
       return { success: true, user: data.user };
     } catch (err) {
       if (!current()) return { success: false, error: 'The session changed. Please sign in again.' };
-      const msg = err.response?.data?.error?.message || err.message || 'Demo login failed';
+      const msg = loginError(err);
       return { success: false, error: msg };
     } finally {
       if (current()) setIsLoading(false);

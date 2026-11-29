@@ -16,3 +16,4 @@ pytesseract>=0.3.13
 rapidfuzz>=3.10.0
 numpy>=1.26.0
 python-multipart>=0.0.20
+pypdfium2>=5.7.1,<6

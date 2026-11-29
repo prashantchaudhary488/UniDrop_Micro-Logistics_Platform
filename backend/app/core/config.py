@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "UniDrop API"
     APP_ENV: str = "development"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
     DEBUG: bool = True
 
     API_PREFIX: str = "/api"

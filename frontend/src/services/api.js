@@ -34,6 +34,7 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error.config?.url?.startsWith('/v1/auth/')) return Promise.reject(error);
     const errorDetail = error.response?.data?.error?.message || error.message || 'Network request failed';
     console.error(`[API Error] ${error.config?.url}:`, errorDetail);
     return Promise.reject(error);

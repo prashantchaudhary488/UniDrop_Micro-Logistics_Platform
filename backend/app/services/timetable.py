@@ -1,6 +1,7 @@
 """Deterministic weekly timetable evaluation in campus time."""
 
 from datetime import date, datetime, time, timedelta, timezone
+from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, model_validator
@@ -15,11 +16,13 @@ TIMEZONE_NAME = "Asia/Kolkata"
 
 
 class Lecture(BaseModel):
+    id: UUID | None = None
     day_of_week: int = Field(ge=1, le=7)
     subject_name: str
     start_time: time
     end_time: time
     room_or_lab: str | None = None
+    faculty_name: str | None = None
 
     @model_validator(mode="after")
     def validate_times(self):

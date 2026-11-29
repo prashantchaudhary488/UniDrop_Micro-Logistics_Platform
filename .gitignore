@@ -87,8 +87,6 @@ verification-artifacts/
 **/private-verification/
 backend/verification/
 supabase/verification/
-docs/DEPLOYMENT_AND_SETUP.md
-docs/FINAL_PROJECT_STATUS.md
 docs/PROJECT_PLAN_MASTER.md
 docs/PHASE_5_SCHEDULING.md
 docs/PHASE_5G_BROWSER_VERIFICATION.md

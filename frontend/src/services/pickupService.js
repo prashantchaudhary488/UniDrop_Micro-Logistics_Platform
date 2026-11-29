@@ -9,8 +9,8 @@ export const reissueCredential = (id) => api.post(`/v1/verification/reissue/${id
 export const notificationHistory = (params, signal) => api.get('/v1/notifications/logs', { params, signal }).then(r => r.data);
 export const timetable = (signal) => Promise.all([
   api.get('/v1/students/me/schedule', { signal }),
-  api.get('/v1/students/me/schedule/current', { signal }),
-]).then(([schedule, availability]) => ({ lectures: schedule.data.lectures, availability: availability.data }));
+  api.get('/v1/students/me/schedule/pickup-window', { signal }),
+]).then(([schedule, window]) => ({ lectures: schedule.data.lectures, window: window.data }));
 
 export function scanCredential(id, frame, signal) {
   const data = new FormData();

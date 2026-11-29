@@ -3,13 +3,14 @@
  */
 
 import apiClient from './api';
+import { AUTH_TIMEOUT_MS } from './authFeedback';
 
 export const authService = {
   /**
    * Standard login with email and password.
    */
   async login(email, password) {
-    const response = await apiClient.post('/v1/auth/login', { email, password });
+    const response = await apiClient.post('/v1/auth/login', { email, password }, { timeout: AUTH_TIMEOUT_MS });
     return response.data;
   },
 
@@ -25,7 +26,7 @@ export const authService = {
    * Retrieve current authenticated user profile.
    */
   async getMe() {
-    const response = await apiClient.get('/v1/auth/me');
+    const response = await apiClient.get('/v1/auth/me', { timeout: AUTH_TIMEOUT_MS });
     return response.data;
   },
 

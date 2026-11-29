@@ -398,3 +398,69 @@ def test_queue_uses_existing_notification_types_and_restricts_pending_reads():
     assert "p.status = 'ready_for_pickup' AND btrim(s.phone) <> ''" in sql
     assert "n.id > p_after" in sql and "ORDER BY n.id\n    LIMIT 100" in sql
     assert "GRANT EXECUTE ON FUNCTION public.list_pending_pickup_schedules(uuid) TO service_role" in sql
+
+
+@pytest.mark.asyncio
+async def test_timetable_writes_use_actor_identity_and_same_schedule(async_client, monkeypatch):
+    owner = await _auth(async_client, "student")
+    staff = await _auth(async_client, "hub_staff")
+    now = MONDAY
+    monkeypatch.setitem(app.dependency_overrides, current_time, lambda: now)
+    profile = (await async_client.get("/api/v1/auth/me", headers=owner)).json()
+    assert profile["student_id"] == OWNER
+    base = "/api/v1/students/me/schedule"
+    fields = {"day_of_week": 1, "subject_name": "  Synthetic class  ", "start_time": "09:00", "end_time": "11:00",
+              "room_or_lab": "R1", "faculty_name": "Synthetic instructor"}
+    item = str(uuid4())
+    db._mock_data["schedules"] = []
+
+    async def rpc(method, url, *, json):
+        assert method == "POST" and url.endswith("/mutate_student_timetable")
+        assert json["p_actor"] == profile["id"]
+        classes = db._mock_data["schedules"]
+        if json["p_action"] == "delete":
+            return classes.pop()
+        assert "student_id" not in json["p_fields"] and "id" not in json["p_fields"]
+        row = _record(id=item, **json["p_fields"])
+        classes[:] = [row]
+        return row
+
+    monkeypatch.setattr(db, "_scheduling_request", rpc)
+    assert (await async_client.post(base, headers=staff, json=fields)).status_code == 403
+    assert (await async_client.post(base, headers=owner, json={**fields, "student_id": str(uuid4())})).status_code == 422
+    assert (await async_client.post(base, headers=owner, json={**fields, "end_time": "09:00"})).status_code == 422
+    assert (await async_client.post(base, headers=owner, json={**fields, "end_time": "11:00+05:30"})).status_code == 422
+    created = await async_client.post(base, headers=owner, json=fields)
+    assert created.status_code == 201 and created.json()["subject_name"] == "Synthetic class"
+    listed = (await async_client.get(base, headers=owner)).json()
+    assert listed["lectures"][0]["id"] == item
+    before = (await async_client.get(base + "/pickup-window", headers=owner)).json()
+    assert datetime.fromisoformat(before["starts_at"]) == now + timedelta(hours=1)
+    changed = await async_client.put(base + "/" + item, headers=owner, json={**fields, "start_time": "11:00", "end_time": "12:00"})
+    assert changed.status_code == 200
+    after = (await async_client.get(base + "/pickup-window", headers=owner)).json()
+    assert datetime.fromisoformat(after["starts_at"]) == now
+    assert datetime.fromisoformat(after["ends_at"]) == now + timedelta(minutes=15)
+    assert notification_due_at(await db.get_student_lectures(OWNER), now, now) == now
+    assert (await async_client.delete(base + "/" + item, headers=owner)).status_code == 204
+    assert (await async_client.get(base + "/pickup-window", headers=owner)).json()["starts_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_timetable_mutations_fail_closed_on_conflict_and_missing(async_client, monkeypatch):
+    owner = await _auth(async_client, "student")
+    base = "/api/v1/students/me/schedule"
+    requests = []
+
+    async def rpc(method, url, *, json):
+        requests.append(json)
+        if json["p_action"] == "delete":
+            return {"error": "missing"}
+        return {"error": "overlap"}
+
+    monkeypatch.setattr(db, "_scheduling_request", rpc)
+    fields = {"day_of_week": 1, "subject_name": "Synthetic", "start_time": "09:00", "end_time": "11:00"}
+    responses = await asyncio.gather(*[async_client.post(base, headers=owner, json=fields) for _ in range(2)])
+    assert [r.status_code for r in responses] == [409, 409]
+    assert (await async_client.delete(base + "/" + str(uuid4()), headers=owner)).status_code == 404
+    assert len(requests) == 3

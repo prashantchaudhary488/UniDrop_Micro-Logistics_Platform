@@ -17,7 +17,7 @@ export default function Footer() {
 
           <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
             <GraduationCap className="w-4 h-4 text-brand-600" />
-            <span>GLA University Mini Project • UniDrop v1.0</span>
+            <span>GLA University Mini Project • UniDrop v1.1</span>
           </div>
 
           <div className="text-xs text-slate-400">

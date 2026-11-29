@@ -1,3 +1,5 @@
+import PaymentArrivals from '../../components/parcels/PaymentArrivals';
+import ExpectedParcels from '../../components/parcels/ExpectedParcels';
 import React, { useState, useEffect } from 'react';
 import DashboardActions from '../../components/layout/DashboardActions';
 import { useAuth } from '../../context/AuthContext';
@@ -91,6 +93,8 @@ export default function AdminDashboard() {
       </div>
 
       <DashboardActions actions={actions} />
+      <ExpectedParcels staff />
+      <PaymentArrivals staff admin />
       <NotificationHistory key={user?.id} admin />
     </div>
   );

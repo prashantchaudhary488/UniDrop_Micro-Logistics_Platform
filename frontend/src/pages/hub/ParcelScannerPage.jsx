@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ScanLine,
   CheckCircle2,
@@ -18,10 +18,17 @@ import {
   ArrowLeft,
   AlertCircle,
 } from 'lucide-react';
+import api from '../../services/api';
 import LabelDropzone from '../../components/scanning/LabelDropzone';
 import { scanParcelLabel, registerParcel } from '../../services/ocrService';
 
 export default function ParcelScannerPage() {
+  const [searchParams] = useSearchParams();
+  const [manualRoll, setManualRoll] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [paymentType, setPaymentType] = useState('unknown');
+  const [codAmount, setCodAmount] = useState('');
+  const [paymentRequested, setPaymentRequested] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
@@ -38,7 +45,7 @@ export default function ParcelScannerPage() {
     recipient_name: '',
     roll_number: '',
     phone_number: '',
-    tracking_id: '',
+    tracking_id: searchParams.get('tracking')?.slice(0, 64) || '',
     courier_company: '',
     delivery_address: '',
     hostel_hint: '',
@@ -47,14 +54,58 @@ export default function ParcelScannerPage() {
 
   // Selected student candidate from ranked list
   const [selectedCandidate, setSelectedCandidate] = useState(null);
+  const [match, setMatch] = useState(null);
+  const [matchResult, setMatchResult] = useState(null);
+  const tracking = formData.tracking_id;
+  const recipient = selectedCandidate?.student_id;
+  const matchScope = tracking + ':' + (recipient || '');
+  const reviewedMatch = match?.scope === matchScope ? match.id : null;
+
+  useEffect(() => {
+    setMatch(null);
+    if (!scanResult || !recipient || !/^[A-Z0-9_-]{3,64}$/.test(tracking.replace(/\s/g, '').toUpperCase())) return;
+    const controller = new AbortController();
+    setMatchResult(null);
+    api.get('/v1/expected-parcels/staff/matches', {
+      params: { tracking, recipient }, signal: controller.signal,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setMatchResult({ scope: matchScope, items: data.items });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMatchResult({ scope: matchScope, error: true });
+    });
+    return () => controller.abort();
+  }, [scanResult, tracking, recipient, matchScope]);
+
+
+  async function startManualIntake(event) {
+    event.preventDefault();
+    if (lookingUp) return;
+    setLookingUp(true);
+    setScanError(null);
+    try {
+      const { data } = await api.get('/v1/payments/staff/recipient', { params: { roll: manualRoll.trim() } });
+      setFormData(current => ({ ...current, recipient_name: data.full_name, roll_number: data.roll_number }));
+      setSelectedCandidate(data);
+      setScanResult({ match_result: { candidates: [{ ...data, score: 0, manual: true }], explanation: 'Exact directory match by roll number.' } });
+    } catch {
+      setScanError('Unable to find the recipient. Check the exact roll number and try again.');
+    } finally {
+      setLookingUp(false);
+    }
+  }
 
   const handleFileSelect = (file) => {
     setSelectedFile(file);
     setScanResult(null);
     setScanError(null);
+    setMatch(null);
+    setMatchResult(null);
     setSelectedCandidate(null);
     setRegisterError(null);
     setRegisteredParcel(null);
+    setPaymentRequested(false);
+    setPaymentType("unknown");
+    setCodAmount("");
     setShowConfirmModal(false);
   };
 
@@ -62,9 +113,14 @@ export default function ParcelScannerPage() {
     setSelectedFile(null);
     setScanResult(null);
     setScanError(null);
+    setMatch(null);
+    setMatchResult(null);
     setSelectedCandidate(null);
     setRegisterError(null);
     setRegisteredParcel(null);
+    setPaymentRequested(false);
+    setPaymentType("unknown");
+    setCodAmount("");
     setShowConfirmModal(false);
     setFormData({
       recipient_name: '',
@@ -92,17 +148,32 @@ export default function ParcelScannerPage() {
       setRegisterError('Tracking Number / AWB is required (at least 3 characters).');
       return;
     }
+    if (paymentType === 'unknown' || (paymentType === 'cod' && !/^\d{1,10}(\.\d{1,2})?$/.test(codAmount))) {
+      setRegisterError('Resolve the actual payment type and enter a valid COD amount when required.');
+      return;
+    }
     setShowConfirmModal(true);
   };
 
   const handleConfirmRegister = async () => {
-    if (isRegistering || registeredParcel || !selectedCandidate) return;
+    if (isRegistering || registeredParcel || paymentRequested || !selectedCandidate) return;
 
     setIsRegistering(true);
     setRegisterError(null);
 
     try {
+      if (paymentType === 'cod') {
+        await api.post('/v1/payments/staff', {
+          student_id: selectedCandidate.student_id, tracking_number: tracking.trim(),
+          courier: formData.courier_company.trim() || 'Other', amount: codAmount,
+          expected_id: reviewedMatch || null,
+        });
+        setPaymentRequested(true);
+        setShowConfirmModal(false);
+        return;
+      }
       const payload = {
+        payment_type: 'prepaid',
         student_id: selectedCandidate.student_id,
         tracking_number: formData.tracking_id.trim(),
         recipient_name: formData.recipient_name.trim(),
@@ -112,6 +183,7 @@ export default function ParcelScannerPage() {
         raw_ocr_text: scanResult?.extracted_info?.raw_text || null,
         ocr_confidence: scanResult?.extracted_info?.ocr_confidence ?? null,
         staff_confirmed: true,
+        ...(reviewedMatch ? { expected_parcel_id: reviewedMatch } : {}),
       };
       const res = await registerParcel(payload);
       if (res?.success && res?.parcel_id) {
@@ -122,6 +194,7 @@ export default function ParcelScannerPage() {
         setShowConfirmModal(false);
       }
     } catch (err) {
+      if (reviewedMatch && err.response?.status === 409) setMatch(null);
       const msg =
         err.response?.data?.error?.message ||
         err.response?.data?.detail ||
@@ -160,7 +233,9 @@ export default function ParcelScannerPage() {
       if (data.match_result?.best_match && !data.match_result?.is_ambiguous) {
         setSelectedCandidate(data.match_result.best_match);
       } else {
-        setSelectedCandidate(null);
+        setMatch(null);
+    setMatchResult(null);
+    setSelectedCandidate(null);
       }
     } catch (err) {
       console.error('Scan error:', err);
@@ -524,7 +599,7 @@ export default function ParcelScannerPage() {
                                     : 'bg-slate-100 text-slate-700'
                                 }`}
                               >
-                                {cand.score.toFixed(1)}% Match
+                                {cand.manual ? 'Directory match' : cand.score.toFixed(1) + '% Match'}
                               </span>
 
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-600">
@@ -550,6 +625,37 @@ export default function ParcelScannerPage() {
                 )}
 
                 {/* Registration Error Banner */}
+                {recipient && tracking.trim().length >= 3 && (
+                  <section className="space-y-2 rounded-xl border border-slate-200 p-4 text-sm">
+                    <h3 className="font-bold">Expected parcel review</h3>
+                    {matchResult?.scope !== matchScope ? <p>Eligible declarations are checked after selecting a recipient.</p> :
+                      matchResult.error ? <p role="alert">Expected arrival lookup unavailable. Intake can continue without a link.</p> :
+                        !matchResult.items?.length ? <p>No eligible declaration for this tracking number and recipient.</p> :
+                          <label>Link a reviewed declaration
+                            <select className="ml-2 max-w-full rounded border border-slate-300 p-2"
+                              value={reviewedMatch || ''}
+                              onChange={event => setMatch({ scope: matchScope, id: event.target.value })}>
+                              <option value="">Continue without a match</option>
+                              {matchResult.items.map(item => <option key={item.id} value={item.id}>
+                                {item.shopping_platform} ? {item.expected_delivery_date} ? Declared {item.payment_type}
+                              </option>)}
+                            </select>
+                          </label>}
+                  </section>
+                )}
+                <div className="flex flex-wrap items-end gap-3 text-sm">
+                  <label>Actual payment type
+                    <select className="ml-2 rounded border p-2" disabled={isRegistering || !!registeredParcel || paymentRequested}
+                      value={paymentType} onChange={event => setPaymentType(event.target.value)}>
+                      <option value="unknown">Unknown</option><option value="prepaid">Prepaid</option><option value="cod">COD</option>
+                    </select>
+                  </label>
+                  {paymentType === 'cod' && <label>Actual COD amount (INR)
+                    <input className="ml-2 max-w-full rounded border p-2" type="number" min="0.01" step="0.01"
+                      disabled={isRegistering || paymentRequested} value={codAmount} onChange={event => setCodAmount(event.target.value)} />
+                  </label>}
+                  {paymentRequested && <p role="status">COD request created. Confirm courier payment and physical receipt from the hub dashboard.</p>}
+                </div>
                 {registerError && (
                   <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -610,7 +716,7 @@ export default function ParcelScannerPage() {
                     <button
                       type="button"
                       onClick={handleOpenConfirm}
-                      disabled={isRegistering || !!registeredParcel}
+                      disabled={isRegistering || !!registeredParcel || paymentRequested}
                       className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${
                         isRegistering || !!registeredParcel
                           ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -645,6 +751,15 @@ export default function ParcelScannerPage() {
                 <FileText className="w-7 h-7" />
               </div>
               <h3 className="font-bold text-slate-800 text-base">No Parcel Scanned Yet</h3>
+              <form className="flex flex-wrap items-end justify-center gap-2 text-sm" onSubmit={startManualIntake}>
+                <label>Exact student roll number
+                  <input className="ml-2 max-w-full rounded border p-2" required maxLength={40} value={manualRoll}
+                    onChange={event => setManualRoll(event.target.value)} />
+                </label>
+                <button className="rounded-lg border px-3 py-2 font-semibold" disabled={lookingUp || isScanning}>
+                  {lookingUp ? 'Looking up?' : 'Start manual intake'}
+                </button>
+              </form>
               <p className="text-xs text-slate-500 max-w-sm leading-relaxed">
                 Upload or capture a parcel shipping label on the left and click &ldquo;Scan Parcel Label&rdquo; to extract entity fields and match student records.
               </p>
@@ -662,7 +777,7 @@ export default function ParcelScannerPage() {
               <span>Confirm Parcel Registration</span>
             </div>
             <p className="text-xs text-slate-600">
-              Please verify that the parcel label matches the selected student before persisting this record:
+              {paymentType === 'cod' ? 'Confirm the recipient and amount to request payment. Actual receipt is recorded later.' : 'Confirm the physical parcel and recipient before registration.'} {reviewedMatch ? "The selected declaration will be used when receipt is registered." : "No declaration will be linked."}
             </p>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
               <div className="flex justify-between">

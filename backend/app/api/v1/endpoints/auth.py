@@ -1,17 +1,22 @@
 """Authentication and Identity Endpoints."""
 
+import asyncio
 import logging
+from time import monotonic
+
+import httpx
 from typing import Any, Dict
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import get_current_user, require_admin, require_hub_staff, require_student
 from app.core.config import settings
 from app.core.security import create_access_token
-from app.db.supabase import DatabaseOperationError, db
+from app.db.supabase import InvalidLoginCredentials, db
 from app.models.user import DemoLoginRequest, LoginRequest, TokenResponse, UserProfile, UserRole
 
 logger = logging.getLogger("unidrop.auth")
 router = APIRouter()
+LOGIN_DEADLINE_SECONDS = 24
 
 
 @router.post(
@@ -26,39 +31,35 @@ async def login(credentials: LoginRequest) -> TokenResponse:
 
     # 1. LIVE SUPABASE AUTH: Authenticate against Supabase GoTrue endpoint
     if settings.auth_mode_effective == "live":
+        started = monotonic()
+        stage = "upstream_auth"
         try:
-            auth_res = await db.authenticate_with_supabase(email, credentials.password)
-            access_token = auth_res["access_token"]
-            user_id = auth_res["user"]["id"]
+            async with asyncio.timeout(LOGIN_DEADLINE_SECONDS):
+                auth_res = await db.authenticate_with_supabase(email, credentials.password)
+                access_token = auth_res["access_token"]
+                user_id = auth_res["user"]["id"]
 
-            user_profile = await db.get_user_profile(user_id)
-            if not user_profile:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="User profile not found in database.",
+                stage = "profile"
+                user_profile = await db.get_user_profile(user_id)
+                if not user_profile:
+                    raise HTTPException(401, "Invalid email or password.")
+
+                return TokenResponse(
+                    access_token=access_token,
+                    token_type="bearer",
+                    expires_in=auth_res.get("expires_in", 3600),
+                    user=user_profile,
                 )
-
-            return TokenResponse(
-                access_token=access_token,
-                token_type="bearer",
-                expires_in=auth_res.get("expires_in", 3600),
-                user=user_profile,
-            )
-        except DatabaseOperationError:
-            raise HTTPException(503, "Authentication profile service unavailable.") from None
+        except InvalidLoginCredentials:
+            raise HTTPException(401, "Invalid email or password.") from None
         except HTTPException:
             raise
-        except ValueError as e:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password.",
-            )
-        except Exception as e:
-            logger.error("Live Supabase authentication failed: %s", type(e).__name__)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Authentication service temporarily unavailable.",
-            )
+        except Exception as exc:
+            logger.warning("Live login unavailable: stage=%s category=%s elapsed_ms=%d",
+                           stage, type(exc).__name__, (monotonic() - started) * 1000)
+            if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+                raise HTTPException(504, "Sign-in request timed out.") from None
+            raise HTTPException(503, "Authentication service temporarily unavailable.") from None
 
     # 2. SIMULATED MOCK MODE: Only when explicitly enabled
     if not settings.mock_auth_enabled:
@@ -166,7 +167,7 @@ async def logout(current_user: UserProfile = Depends(get_current_user)) -> Dict[
 )
 async def get_database_status() -> Dict[str, Any]:
     """Retrieve database connectivity status."""
-    return await db.check_connection()
+    return {**await db.check_connection(), "demo_login_enabled": settings.mock_auth_enabled}
 
 
 # ------------------------------------------------------------------------------

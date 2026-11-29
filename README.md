@@ -20,6 +20,8 @@ Campus parcel intake requires staff to match labels to students, track custody a
 - Group hostel requests into batches, assign runners and verify handover with a separate OTP.
 - Review admin analytics, aggregate CSV exports and directory records.
 
+The v1.1.0 candidate adds student expected-parcel declarations, COD coordination without money custody, and manual or image/PDF-assisted timetables. Students review extraction and confirm atomic merge or replacement. Stale edits and overlaps are rejected, and pickup scheduling uses the updated timetable. See the [release notes](RELEASE_NOTES_v1.1.0.md), [verification](docs/PHASE_9E_FINAL_INTEGRATION.md) and [deployment guide](docs/DEPLOYMENT_AND_SETUP.md).
+
 ## Architecture
 
 ```mermaid
@@ -124,7 +126,9 @@ npm.cmd run build
 | Isolated database restore rehearsal | Passed |
 | Original Phase 8 post-migration schema checks | 4/4 passed |
 
-The main JavaScript bundle is 269.43 kB (90.22 kB gzip) after upgrading React Router to 7.18.7, about 67.18% smaller than the 820.97 kB pre-optimization baseline.
+For v1.0.0, the main JavaScript bundle was 269.43 kB (90.22 kB gzip) after upgrading React Router to 7.18.7, about 67.18% smaller than the 820.97 kB pre-optimization baseline.
+
+The v1.1.0 release candidate build passed at 269.48 kB (90.24 kB gzip). Phase 9E verified 253 backend and 11 frontend tests, isolated live workflows and cleanup. See [Phase 9E evidence](docs/PHASE_9E_FINAL_INTEGRATION.md).
 
 The Router security update passed a fresh npm ci, npm audit (zero reported vulnerabilities), all nine frontend tests, ten mocked-auth Chromium routing checks and the production build. The table above records earlier release evidence.
 
@@ -142,7 +146,8 @@ The local release was verified. Public hosting remains unverified. WhatsApp disp
 
 ## Documentation and credits
 
-- [Release notes](RELEASE_NOTES_v1.0.0.md)
+- [v1.1.0 candidate release notes](RELEASE_NOTES_v1.1.0.md)
+- [v1.0.0 stable release notes](RELEASE_NOTES_v1.0.0.md)
 - [User guide](docs/USER_GUIDE.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

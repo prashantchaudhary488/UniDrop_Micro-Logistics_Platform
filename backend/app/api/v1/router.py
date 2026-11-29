@@ -14,7 +14,13 @@ from app.api.v1.endpoints.hostel import router as hostel_router
 
 from app.api.v1.endpoints.analytics import router as analytics_router
 
+from app.api.v1.endpoints.expected_parcels import router as expected_parcel_router
+
+from app.api.v1.endpoints.cod import router as cod_router
+
 api_v1_router = APIRouter()
+api_v1_router.include_router(cod_router, prefix="/payments", tags=["Payment coordination"])
+api_v1_router.include_router(expected_parcel_router, prefix="/expected-parcels", tags=["Expected parcels"])
 api_v1_router.include_router(analytics_router, prefix='/admin', tags=['Admin analytics'])
 api_v1_router.include_router(hostel_router, prefix='/hostel', tags=['Hostel logistics'])
 api_v1_router.include_router(pickup_router, tags=["Pickup and notifications"])

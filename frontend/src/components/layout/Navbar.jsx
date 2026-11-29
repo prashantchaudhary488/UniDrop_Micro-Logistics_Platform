@@ -47,7 +47,7 @@ export default function Navbar() {
                     UniDrop
                   </span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-100 text-brand-800 uppercase tracking-wider">
-                    v1.0
+                    v1.1
                   </span>
                 </div>
                 <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">

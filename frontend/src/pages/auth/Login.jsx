@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Package, Lock, Mail, ShieldAlert, ArrowRight, UserCheck, Sparkles, Building2, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import authService from '../../services/authService';
 
 export default function Login() {
   const { login, demoLogin, isLoading } = useAuth();
@@ -27,31 +28,39 @@ export default function Login() {
     else navigate('/student', { replace: true });
   };
 
-  const handleFormSubmit = async (e) => {
-    e.preventDefault();
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const pending = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    authService.getDbStatus().then(status => {
+      if (active) setDemoEnabled(status?.demo_login_enabled === true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const submit = async (operation) => {
+    if (pending.current || isLoading) return;
+    pending.current = true;
     setError(null);
     setSubmitting(true);
-    const result = await login(email, password);
-    setSubmitting(false);
-
-    if (result.success) {
-      handleRedirect(result.user.role);
-    } else {
-      setError(result.error);
+    try {
+      const result = await operation();
+      if (result.success) handleRedirect(result.user.role);
+      else setError(result.error);
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
     }
   };
 
-  const handleQuickDemoLogin = async (role) => {
-    setError(null);
-    setSubmitting(true);
-    const result = await demoLogin(role);
-    setSubmitting(false);
+  const handleFormSubmit = (event) => {
+    event.preventDefault();
+    return submit(() => login(email, password));
+  };
 
-    if (result.success) {
-      handleRedirect(result.user.role);
-    } else {
-      setError(result.error);
-    }
+  const handleQuickDemoLogin = (role) => {
+    if (demoEnabled) return submit(() => demoLogin(role));
   };
 
   return (
@@ -71,7 +80,7 @@ export default function Login() {
         </div>
 
         {/* Demo Fast Login Switcher (Evaluation Utility) */}
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+        {demoEnabled && <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 text-brand-600" />
             <span>Quick Demo Role Logins</span>
@@ -108,7 +117,7 @@ export default function Login() {
               <span>Admin</span>
             </button>
           </div>
-        </div>
+        </div>}
 
         {/* Error Alert */}
         {error && (
@@ -159,7 +168,7 @@ export default function Login() {
                 className="block w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
               />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Default test password: <code className="text-slate-600 font-mono">password123</code></p>
+            {demoEnabled && <p className="text-[11px] text-slate-400 mt-1">Default test password: <code className="text-slate-600 font-mono">password123</code></p>}
           </div>
 
           <button

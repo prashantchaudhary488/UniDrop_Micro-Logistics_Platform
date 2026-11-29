@@ -61,6 +61,8 @@ class ParcelRegisterRequest(BaseModel):
     delivery_address: Optional[str] = Field(None, max_length=255, description="Delivery address or hostel/room")
     raw_ocr_text: Optional[str] = Field(None, max_length=4000, description="Original OCR text if scanned")
     ocr_confidence: Optional[float] = Field(None, ge=0.0, le=100.0, description="OCR confidence percentage (0-100)")
+    expected_parcel_id: uuid.UUID | None = None
+    payment_type: Literal["prepaid", "cod", "unknown"] | None = None
     staff_confirmed: bool = Field(..., description="Must be True to confirm manual staff verification")
 
     @field_validator("tracking_number")
@@ -120,6 +122,9 @@ async def register_parcel(
             detail="Explicit staff confirmation is required before parcel registration.",
         )
 
+    if payload.payment_type in ("cod", "unknown"):
+        raise HTTPException(409, "Resolve payment type or use COD coordination before receipt.")
+
     # Normalize OCR confidence percentage (0-100) to DB NUMERIC(4,3) range [0.000, 1.000]
     norm_conf: Optional[float] = None
     if payload.ocr_confidence is not None:
@@ -142,12 +147,16 @@ async def register_parcel(
             ocr_confidence=norm_conf,
             intake_by=current_user.id,
             audit_metadata=audit_metadata,
+            **({"prepaid": True} if payload.payment_type == "prepaid" else {}),
+            **({"expected_parcel_id": str(payload.expected_parcel_id)} if payload.expected_parcel_id else {}),
         )
     except StudentNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except ConcurrentStatusConflictError as exc:
+        raise HTTPException(409, "Expected parcel is no longer eligible or does not match.") from exc
     except DuplicateTrackingError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

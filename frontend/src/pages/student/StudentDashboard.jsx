@@ -1,3 +1,5 @@
+import PaymentArrivals from '../../components/parcels/PaymentArrivals';
+import ExpectedParcels from '../../components/parcels/ExpectedParcels';
 import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -46,6 +48,8 @@ export default function StudentDashboard() {
       </div>
 
       {role === 'student' && <ParcelList key={user.id} scope="student" detailBase="/student/parcels" />}
+      {role === 'student' && <ExpectedParcels key={user.id} />}
+      {role === 'student' && <PaymentArrivals key={user.id} />}
 
       {role === 'student' && <React.Fragment key={user.id}>
         <StudentTimetable />

@@ -34,6 +34,10 @@ class StudentNotFoundError(Exception):
     """Raised when the selected student ID does not exist in the directory."""
 
 
+class InvalidLoginCredentials(Exception):
+    """Supabase rejected the supplied credentials."""
+
+
 class DatabaseOperationError(Exception):
     """Raised when a live or atomic database operation fails."""
 
@@ -180,9 +184,16 @@ class SupabaseDatabaseClient:
             res = await client.post(url, json=payload, headers=headers)
             if res.status_code == 200:
                 return res.json()
-            error_data = res.json() if res.headers.get("content-type", "").startswith("application/json") else {}
-            error_msg = error_data.get("error_description") or error_data.get("msg") or "Invalid email or password"
-            raise ValueError(error_msg)
+            if res.status_code in (400, 401, 403, 422):
+                try:
+                    error_data = res.json()
+                except ValueError:
+                    error_data = None
+                if isinstance(error_data, dict) and error_data.get("error_code") in (
+                    "invalid_credentials", "email_not_confirmed", "user_banned",
+                ):
+                    raise InvalidLoginCredentials()
+            raise DatabaseOperationError("Authentication upstream unavailable.")
 
     def _init_mock_store(self):
         """Initialize in-memory mock repository from synthetic dataset."""
@@ -467,7 +478,7 @@ class SupabaseDatabaseClient:
             rows = self._mock_data.get("schedules", []) if mock_mode else await self._scheduling_request(
                 "GET", self._rest_url("class_schedules"), params={
                     "student_id": f"eq.{student_id}", "is_active": "eq.true",
-                    "select": "student_id,day_of_week,subject_name,start_time,end_time,room_or_lab,is_active",
+                    "select": "id,student_id,day_of_week,subject_name,start_time,end_time,room_or_lab,faculty_name,is_active",
                     "order": "day_of_week.asc,start_time.asc,id.asc",
                     "limit": 100, "offset": offset,
                 },
@@ -610,12 +621,16 @@ class SupabaseDatabaseClient:
         ocr_confidence: Optional[float],
         intake_by: str,
         audit_metadata: Optional[Dict[str, Any]] = None,
+        expected_parcel_id: str | None = None,
+        prepaid: bool = False,
     ) -> Dict[str, Any]:
         """Atomically register a verified parcel and its initial audit log entry."""
         norm_tracking = tracking_number.strip().upper()
         now_iso = datetime.now(timezone.utc).isoformat()
 
         if settings.mock_auth_enabled:
+            if expected_parcel_id is not None:
+                raise DatabaseOperationError("Expected matching requires the database RPC.")
             async with self._registration_lock:
                 student = await self.get_student_by_id(recipient_id)
                 if not student:
@@ -640,6 +655,7 @@ class SupabaseDatabaseClient:
                     "raw_ocr_text": raw_ocr_text,
                     "ocr_confidence": ocr_confidence,
                     "status": "verified",
+                    **({"payment_type": "prepaid"} if prepaid else {}),
                     "hostel_block_id": student.get("hostel_id"),
                     "intake_by": intake_by,
                     "received_at": now_iso,
@@ -691,10 +707,18 @@ class SupabaseDatabaseClient:
             "p_audit_metadata": audit_metadata or {},
         }
 
+        rpc_name = "register_parcel_with_audit"
+        if prepaid:
+            rpc_name = "register_prepaid_parcel"
+            rpc_payload["p_expected_id"] = expected_parcel_id
+        elif expected_parcel_id is not None:
+            rpc_name = "register_expected_parcel_with_audit"
+            rpc_payload["p_expected_id"] = expected_parcel_id
+
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
                 res = await client.post(
-                    self._rpc_url("register_parcel_with_audit"),
+                    self._rpc_url(rpc_name),
                     json=rpc_payload,
                     headers=headers,
                 )
@@ -707,6 +731,8 @@ class SupabaseDatabaseClient:
 
         if res.status_code not in (200, 201):
             code, message = _read_rpc_error(res)
+            if message in ("EXPECTED_MATCH_CONFLICT", "COD_CONFLICT"):
+                raise ConcurrentStatusConflictError("Expected parcel is no longer eligible or does not match.")
             if res.status_code == 409 or code == "23505" or message == "DUPLICATE_TRACKING_NUMBER":
                 raise DuplicateTrackingError(
                     f"Parcel with tracking number '{norm_tracking}' is already registered."

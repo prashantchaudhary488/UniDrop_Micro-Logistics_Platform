@@ -1,12 +1,12 @@
 {
   "name": "unidrop-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test src/components/parcels/parcelView.test.js src/components/parcels/pickupView.test.js",
+    "test": "node --test src/components/parcels/parcelView.test.js src/components/parcels/pickupView.test.js src/components/parcels/timetableDraft.test.js src/services/authFeedback.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

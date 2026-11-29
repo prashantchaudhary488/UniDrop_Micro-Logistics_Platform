@@ -13,13 +13,50 @@ const profile = await mkdtemp(join(tmpdir(), 'unidrop-routing-'));
 const html = await readFile(new URL('../dist/index.html', import.meta.url));
 let role;
 let logouts = 0;
+let imports = 0;
+let scans = 0;
+let demoEnabled = false;
+let loginRequests = 0;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   if (path.startsWith('/api/')) {
+    if (path === '/api/v1/auth/login') {
+      loginRequests++;
+      req.resume();
+      await delay(300);
+      res.writeHead(503, { 'Content-Type': 'application/json' }).end('{}');
+      return;
+    }
     if (path === '/api/v1/auth/logout') logouts += 1;
+    if (req.method === 'POST' && path.endsWith('/schedule/scan')) {
+      scans++;
+      req.resume();
+      res.writeHead(scans === 1 ? 422 : 200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+        entries: [{ day_of_week: 1, subject_name: '', start_time: '09:00', end_time: '10:00',
+          room_or_lab: null, faculty_name: null, review_status: 'incomplete', warnings: ['Check the subject.'] }],
+      }));
+      return;
+    }
+    if (req.method === 'POST' && path.endsWith('/schedule/import')) {
+      let chunks = '';
+      for await (const chunk of req) chunks += chunk;
+      const body = JSON.parse(chunks);
+      const approved = body.confirmed === true && body.mode === 'merge' && body.classes[0]?.subject_name === 'Synthetic Math';
+      if (approved) imports++;
+      res.writeHead(approved ? 200 : 422, { 'Content-Type': 'application/json' })
+        .end(JSON.stringify({ added: 1, skipped: 0, replaced: 0 }));
+      return;
+    }
     const fixtures = {
+      '/api/v1/students/me/schedule': { lectures: [] },
+      '/api/v1/students/me/schedule/pickup-window': { starts_at: null, ends_at: null },
+      '/api/v1/students/me/schedule/import': { revision: 'a'.repeat(32), existing: 0 },
+      '/api/v1/payments/my': { items: [], has_more: false },
+      '/api/v1/payments/staff': { items: [], has_more: false },
+      '/api/v1/expected-parcels/my': { items: [], has_more: false },
+      '/api/v1/expected-parcels/staff': { items: [], has_more: false },
       '/api/v1/auth/me': { id: 'synthetic', student_id: 'synthetic-student', role, full_name: 'Synthetic Operator' },
-      '/api/v1/auth/db-status': { live_connected: false },
+      '/api/v1/auth/db-status': { live_connected: false, demo_login_enabled: demoEnabled },
       '/api/v1/notifications/logs': { items: [], next_cursor: null },
       '/api/v1/parcels/my': { items: [], total: 0 },
       '/api/v1/hostel/operations': [],
@@ -102,8 +139,49 @@ try {
   }
   await visit('/', '/', 'How UniDrop works');
   await visit('/login', '/login', 'Sign In');
+  assert.equal(await evaluate('document.body.textContent.includes("Quick Demo Role Logins")'), false);
+  assert.equal(await evaluate('document.body.innerText.includes("Default test password")'), false);
+  assert.equal(await evaluate('document.body.innerText.includes("v1.1")'), true);
+  await evaluate('for(const [type,value] of [["email","synthetic@example.com"],["password","synthetic-password"]]){const field=document.querySelector("input[type="+type+"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,value); field.dispatchEvent(new Event("input",{bubbles:true}));}');
+  await evaluate('document.querySelector("form").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true})); document.querySelector("form").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}))');
+  await expectPage('/login', 'Sign-in is temporarily unavailable');
+  assert.equal(loginRequests, 1);
+  demoEnabled = true;
+  await visit('/login?mode=demo', '/login', 'Default test password');
+  await expectPage('/login', 'Default test password');
+  demoEnabled = false;
+  console.log('PASS: live and demo login visibility, version, duplicate submit and safe outage message');
   await visit('/hub', '/login', 'Sign In');
   await visit('/student', '/student', 'Synthetic Operator', 'student');
+  await expectPage('/student', 'No classes yet');
+  const click = text => evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(text)})?.click()`);
+  await evaluate(`(() => {
+    const field = document.querySelector('input[type=file]');
+    const files = new DataTransfer();
+    files.items.add(new File(['synthetic'], 'timetable.png', {type:'image/png'}));
+    field.files = files.files;
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await click('Scan timetable');
+  await expectPage('/student', 'supported, readable timetable');
+  await click('Scan timetable');
+  await expectPage('/student', 'Needs correction');
+  assert.equal(imports, 0);
+  assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Confirm and save').disabled`), true);
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('fieldset label')].find(label => label.textContent === 'Subject').querySelector('input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Synthetic Math');
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    window.confirm = () => false;
+  })()`);
+  await click('Confirm and save');
+  assert.equal(imports, 0);
+  await evaluate('window.confirm = () => true');
+  await click('Confirm and save');
+  await expectPage('/student', 'Saved 1, skipped 0, replaced 0.');
+  assert.equal(imports, 1);
+  console.log('PASS: mocked scanner upload failure, review, validation and consent');
+
   await visit('/hub', '/hub', 'Open Pickup Desk', 'hub_staff');
   await visit('/hostel/dropoff', '/hostel/dropoff', 'My assigned hostel batches', 'hostel_runner');
   await visit('/admin', '/admin', 'Manage directory', 'admin');

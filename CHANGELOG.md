@@ -1,4 +1,13 @@
-# Changelog
+﻿# Changelog
+
+## v1.1.0 release candidate
+
+- Added expected parcel declarations, confirmed intake matching and separate received inventory.
+- Added COD coordination without payment custody or processing.
+- Added manual timetable management and local image/PDF extraction with editable preview, atomic merge/replacement and stale revision detection.
+- Verified schedule-aware notifications with mocked dispatch, role isolation, secure pickup and hostel delivery.
+
+See [v1.1.0 release notes](RELEASE_NOTES_v1.1.0.md).
 
 ## v1.0.0
 

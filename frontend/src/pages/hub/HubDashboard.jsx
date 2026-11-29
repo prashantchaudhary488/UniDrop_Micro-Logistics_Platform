@@ -1,3 +1,5 @@
+import PaymentArrivals from '../../components/parcels/PaymentArrivals';
+import ExpectedParcels from '../../components/parcels/ExpectedParcels';
 import React from 'react';
 import DashboardActions from '../../components/layout/DashboardActions';
 import { useAuth } from '../../context/AuthContext';
@@ -42,6 +44,8 @@ export default function HubDashboard() {
       </div>
 
       <DashboardActions actions={actions} />
+      <ExpectedParcels staff />
+      <PaymentArrivals staff />
     </div>
   );
 }

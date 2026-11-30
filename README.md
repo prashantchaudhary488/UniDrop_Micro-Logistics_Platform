@@ -72,6 +72,14 @@ docs/               Project documentation and screenshot capture guide
 deployment/         Nginx and systemd examples
 ```
 
+## Live cloud demo
+
+[Open UniDrop](https://unidropcampus.vercel.app) ? [Backend health](https://unidrop-api.onrender.com/api/health)
+
+Vercel Hobby serves the React/Vite frontend. The browser calls the FastAPI Docker service on Render Free over HTTPS. The backend uses an isolated synthetic-only Supabase project for PostgreSQL and Auth. Approved demo accounts are distributed privately. The deployed application is v1.1.0, built from commit e6f032f348ff4c568043633703cef8cebf8de265 on the deployment branch.
+
+For hosting settings, credentials handling, verification and rollback, see [Phase 11 deployment](docs/PHASE_11C_RENDER_DEPLOYMENT.md#phase-11g-deployment-closure) and the [Docker and Vercel setup](docs/PHASE_11B_DEPLOYMENT_CONFIGURATION.md). Render Free sleeps after inactivity and its first response can take about a minute. Open the health endpoint and wait for healthy before retrying sign-in or OCR. Supabase Free can pause after low activity. Hosting depends on provider free-tier eligibility and quotas.
+
 ## Windows setup
 
 Install Python 3.13.7, Node.js 22 with npm, and Tesseract with English language data. Add Tesseract to PATH or configure TESSERACT_CMD. Install additional language data before changing OCR_LANGUAGE.
@@ -142,7 +150,7 @@ Screenshots are pending. Use the [synthetic-data capture checklist](docs/screens
 
 Supabase Auth, server-side role and ownership checks, RLS and restricted RPC grants protect parcel operations. Pickup credentials expire and are invalidated on collection. See [Security](SECURITY.md).
 
-The local release was verified. Public hosting remains unverified. WhatsApp dispatch is simulated and workers remain disabled. OCR requires Tesseract and language packs. Field OCR accuracy and courier waiting times remain unmeasured. Future work includes hosted deployment verification, real notification integration, stronger browser session storage and field measurement.
+The local release and hosted synthetic demo were verified at the coverage documented above. WhatsApp dispatch is simulated and workers remain disabled. OCR requires Tesseract and language packs. Field OCR accuracy and courier waiting times remain unmeasured. Future work includes hosted deployment verification, real notification integration, stronger browser session storage and field measurement.
 
 ## Documentation and credits
 

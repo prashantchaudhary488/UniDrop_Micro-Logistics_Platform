@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { draftPreview } from './timetableDraft';
 import api from '../../services/api';
+import { OCR_UPLOAD_TIMEOUT_MS, scanTransportMessage } from '../../services/scanTransport';
 import { buttonClass, controlClass, primaryClass } from './ParcelList';
 
 const root = '/v1/students/me/schedule';
@@ -37,7 +38,7 @@ export default function TimetableScanner({ lectures, onSaved }) {
         413: 'The file is too large.', 415: 'Choose a JPEG, PNG or PDF.',
         422: 'Review the class fields or choose a supported, readable timetable.',
         429: 'Scanning is busy. Try again shortly.', 504: 'Scanning timed out.' };
-      setMessage({ error: true, text: responses[error.response?.status] || 'This operation is unavailable. Check your timetable before retrying.' });
+      setMessage({ error: true, text: (action === 'scan' && scanTransportMessage(error)) || responses[error.response?.status] || 'This operation is unavailable. Check your timetable before retrying.' });
       if (action === 'save') onSaved();
     } finally {
       operation.current = false;
@@ -50,7 +51,7 @@ export default function TimetableScanner({ lectures, onSaved }) {
       const preview = await api.get(root + '/import');
       const body = new FormData();
       body.append('file', file);
-      const { data } = await api.post(root + '/scan', body, { headers: { 'Content-Type': undefined }, timeout: 390000 });
+      const { data } = await api.post(root + '/scan', body, { headers: { 'Content-Type': undefined }, timeout: OCR_UPLOAD_TIMEOUT_MS.timetable });
       setSnapshot(preview.data);
       setDraft(data.entries.map(entry => ({ ...entry, key: ++serial.current })));
     });

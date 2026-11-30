@@ -3,6 +3,7 @@
  */
 
 import apiClient from './api';
+import { OCR_UPLOAD_TIMEOUT_MS } from './scanTransport';
 
 /**
  * Upload a parcel label image to the FastAPI OCR scanning endpoint.
@@ -15,6 +16,7 @@ export const scanParcelLabel = async (imageFile) => {
   formData.append('file', imageFile);
 
   const response = await apiClient.post('/v1/ocr/scan', formData, {
+    timeout: OCR_UPLOAD_TIMEOUT_MS.parcel,
     headers: {
       'Content-Type': 'multipart/form-data',
     },

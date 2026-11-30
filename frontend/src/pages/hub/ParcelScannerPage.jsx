@@ -21,6 +21,7 @@ import {
 import api from '../../services/api';
 import LabelDropzone from '../../components/scanning/LabelDropzone';
 import { scanParcelLabel, registerParcel } from '../../services/ocrService';
+import { scanTransportMessage } from '../../services/scanTransport';
 
 export default function ParcelScannerPage() {
   const [searchParams] = useSearchParams();
@@ -238,13 +239,10 @@ export default function ParcelScannerPage() {
     setSelectedCandidate(null);
       }
     } catch (err) {
-      console.error('Scan error:', err);
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.detail ||
-        err.message ||
-        'Failed to process parcel label. Please try again or re-upload.';
-      setScanError(message);
+      const responses = { 400: 'The image is empty or unreadable.', 413: 'The image is too large.',
+        415: 'Choose a JPEG, PNG or WebP image.' };
+      setScanError(scanTransportMessage(err) || responses[err.response?.status]
+        || 'Could not scan this label. Try another image.');
     } finally {
       setIsScanning(false);
     }

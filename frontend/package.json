@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test src/components/parcels/parcelView.test.js src/components/parcels/pickupView.test.js src/components/parcels/timetableDraft.test.js src/services/authFeedback.test.js",
+    "test": "node --test src/components/parcels/parcelView.test.js src/components/parcels/pickupView.test.js src/components/parcels/timetableDraft.test.js src/services/authFeedback.test.js src/services/scanTransport.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     TESSERACT_CMD: str = ""
     OCR_LANGUAGE: str = "eng"
     OCR_ENABLED: bool = True
+    OCR_SHARED_CONCURRENCY: int = Field(default=0, ge=0, le=4)
     OCR_MAX_FILE_SIZE_MB: int = Field(default=10, ge=1, le=50)
     OCR_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=120)
     OCR_MAX_IMAGE_PIXELS: int = Field(default=4000000, ge=1, le=20000000)  # ~2000x2000

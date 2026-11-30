@@ -16,7 +16,7 @@ async def test_health_check_endpoint():
     data = response.json()
     assert data["status"] == "healthy"
     assert data["app_name"] == "UniDrop API"
-    assert data["version"] == "1.0.0"
+    assert data["version"] == "1.1.0"
     assert data["environment"] == "development"
     assert "timestamp" in data
 

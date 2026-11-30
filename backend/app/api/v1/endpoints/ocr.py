@@ -13,17 +13,16 @@ Provides authenticated multipart upload for parcel label processing:
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import require_hub_staff
 from app.core.config import settings
+from app.ocr.admission import run_ocr
 from app.models.user import UserProfile
 from app.ocr.exceptions import (
     AnimatedImageError,
@@ -46,9 +45,6 @@ from app.ocr.student_matcher import match_student
 logger = logging.getLogger("unidrop.ocr.api")
 
 router = APIRouter()
-
-# Bounded concurrency semaphore to prevent CPU exhaustion from simultaneous OCR jobs
-_ocr_semaphore = asyncio.Semaphore(4)
 
 
 class ScanParcelResponse(BaseModel):
@@ -79,9 +75,10 @@ async def scan_parcel(
     """Process uploaded shipping label image and return extracted information with student matches."""
     start_time = time.perf_counter()
 
+    max_bytes = settings.OCR_MAX_FILE_SIZE_MB * 1024 * 1024
     # 1. Read and validate payload size
     try:
-        contents = await file.read()
+        contents = await file.read(max_bytes + 1)
     except Exception as exc:
         logger.error("Failed to read uploaded file: %s", exc)
         raise HTTPException(
@@ -95,7 +92,6 @@ async def scan_parcel(
             detail="Uploaded image file is empty (0 bytes).",
         )
 
-    max_bytes = settings.OCR_MAX_FILE_SIZE_MB * 1024 * 1024
     if len(contents) > max_bytes:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -104,9 +100,11 @@ async def scan_parcel(
 
     # 2. Bound concurrency and execute CPU-intensive OCR pipeline in worker thread
     try:
-        async with _ocr_semaphore:
-            ocr_result = await run_in_threadpool(process_image, contents)
-            extracted_info = await run_in_threadpool(extract_parcel_info, ocr_result)
+        def scan():
+            result = process_image(contents)
+            return result, extract_parcel_info(result)
+
+        ocr_result, extracted_info = await run_ocr("parcel", scan)
 
     except EmptyImageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -156,8 +154,7 @@ async def scan_parcel(
 
     # Privacy-conscious logging (no PII, credentials, or raw OCR dumped)
     logger.info(
-        "Parcel scanned by operator %s in %.1f ms | Status: %s | Candidates: %d",
-        current_user.email,
+        "Parcel scanned in %.1f ms | Status: %s | Candidates: %d",
         total_time_ms,
         match_result.status,
         len(match_result.candidates),

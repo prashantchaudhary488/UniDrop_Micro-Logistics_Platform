@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!requirements-deploy.txt
+!app/
+!app/**/*.py
+!app/*.py
+app/**/__pycache__/

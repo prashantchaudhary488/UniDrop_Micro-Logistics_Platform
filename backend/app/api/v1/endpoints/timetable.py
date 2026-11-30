@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from app.api.deps import require_roles
 from app.core.config import settings
+from app.ocr.admission import run_ocr
 from app.db.supabase import DatabaseOperationError, db
 from app.models.user import UserProfile, UserRole
 from app.services.timetable import Availability, Lecture, TIMEZONE_NAME, evaluate_availability
@@ -182,7 +183,6 @@ class ImportResult(BaseModel):
     replaced: int = Field(ge=0)
 
 
-scan_slots = asyncio.Semaphore(2)
 
 
 class UploadTooLarge(MultiPartException):
@@ -227,17 +227,14 @@ async def scan_schedule(request: Request, user: UserProfile = Depends(require_st
         raise HTTPException(413, "Timetable upload exceeds 5 MiB.")
     if not data.startswith((b"%PDF-", b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")):
         raise HTTPException(415, "Upload a JPEG, PNG or PDF timetable.")
-    if scan_slots.locked():
-        raise HTTPException(429, "Timetable scanning is busy. Try again later.")
-    async with scan_slots:
-        try:
-            return ScanResult(entries=await asyncio.to_thread(document_entries, data))
-        except (subprocess.TimeoutExpired, OCRTimeoutError):
-            raise HTTPException(504, "Timetable scanning timed out.") from None
-        except (OCRExecutionError, OCRDisabledError, TesseractUnavailableError, RuntimeError):
-            raise HTTPException(503, "Timetable OCR is unavailable.") from None
-        except (subprocess.CalledProcessError, Image.DecompressionBombError, OSError, ValueError):
-            raise HTTPException(422, "The timetable file is malformed, encrypted or exceeds processing limits.") from None
+    try:
+        return ScanResult(entries=await run_ocr("timetable", document_entries, data))
+    except (subprocess.TimeoutExpired, OCRTimeoutError):
+        raise HTTPException(504, "Timetable scanning timed out.") from None
+    except (OCRExecutionError, OCRDisabledError, TesseractUnavailableError, RuntimeError):
+        raise HTTPException(503, "Timetable OCR is unavailable.") from None
+    except (subprocess.CalledProcessError, Image.DecompressionBombError, OSError, ValueError):
+        raise HTTPException(422, "The timetable file is malformed, encrypted or exceeds processing limits.") from None
 
 
 async def import_rpc(user, mode, response_model, revision=None, entries=None):

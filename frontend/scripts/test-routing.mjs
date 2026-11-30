@@ -17,12 +17,16 @@ let imports = 0;
 let scans = 0;
 let demoEnabled = false;
 let loginRequests = 0;
+let loginMatches = false;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   if (path.startsWith('/api/')) {
     if (path === '/api/v1/auth/login') {
       loginRequests++;
-      req.resume();
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const submitted = JSON.parse(body);
+      loginMatches = submitted.email === 'autofilled@example.com' && submitted.password === 'autofilled-password';
       await delay(300);
       res.writeHead(503, { 'Content-Type': 'application/json' }).end('{}');
       return;
@@ -143,9 +147,12 @@ try {
   assert.equal(await evaluate('document.body.innerText.includes("Default test password")'), false);
   assert.equal(await evaluate('document.body.innerText.includes("v1.1")'), true);
   await evaluate('for(const [type,value] of [["email","synthetic@example.com"],["password","synthetic-password"]]){const field=document.querySelector("input[type="+type+"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,value); field.dispatchEvent(new Event("input",{bubbles:true}));}');
+  // Model a password manager writing visible values without firing React input events.
+  assert.equal(await evaluate('for(const [type,value] of [["email","autofilled@example.com"],["password","autofilled-password"]]){const field=document.querySelector("input[type="+type+"]");field.value=value;} document.querySelector("form").checkValidity()'), true);
   await evaluate('document.querySelector("form").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true})); document.querySelector("form").dispatchEvent(new Event("submit", {bubbles:true,cancelable:true}))');
   await expectPage('/login', 'Sign-in is temporarily unavailable');
   assert.equal(loginRequests, 1);
+  assert.equal(loginMatches, true, "Submitted credentials must match the visible autofilled fields");
   demoEnabled = true;
   await visit('/login?mode=demo', '/login', 'Default test password');
   await expectPage('/login', 'Default test password');

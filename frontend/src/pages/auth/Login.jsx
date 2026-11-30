@@ -9,8 +9,6 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -56,7 +54,8 @@ export default function Login() {
 
   const handleFormSubmit = (event) => {
     event.preventDefault();
-    return submit(() => login(email, password));
+    const fields = new FormData(event.currentTarget);
+    return submit(() => login(fields.get('email'), fields.get('password')));
   };
 
   const handleQuickDemoLogin = (role) => {
@@ -143,8 +142,8 @@ export default function Login() {
               <input
                 type="email"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                name="email"
+                autoComplete="username"
                 placeholder="student101@gla.ac.in"
                 className="block w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
               />
@@ -162,8 +161,8 @@ export default function Login() {
               <input
                 type="password"
                 required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                name="password"
+                autoComplete="current-password"
                 placeholder="••••••••••••"
                 className="block w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-colors"
               />
